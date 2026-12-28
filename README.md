@@ -1,22 +1,21 @@
 # adverse-selection-lab
 
-Controlled discrete-tick market-making ablation testing whether Order Book Imbalance (OBI) skewing reduces adverse selection cost and drawdown compared to naive symmetric quoting and pure inventory skewing across calm, volatile, and toxic-flow regimes.
+Market-making simulation testing whether skewing quotes by order book imbalance (OBI) cuts down adverse selection compared to symmetric quoting and plain inventory skewing.
 
-## Hypothesis
-Adding an OBI-based quote skew ($\alpha \cdot \text{OBI}$) on top of inventory skewing should shift resting quotes away from informed order flow, reducing adverse selection cost per fill and improving risk-adjusted PnL—with the largest gain appearing under toxic-flow regimes.
+## Setup
+Each run simulates 4,000 ticks across 50 fixed seeds (`0..49`). Every tick generates an OBI value and randomly decides if the next order is toxic (jumps in the direction of OBI) or noise.
 
-## Experimental Setup
-- **Horizon:** 4,000 ticks per episode, 50 deterministic seeds (`0..49`) per regime–policy pair.
-- **Policies:**
-  - `symmetric`: Fixed half-spread (`0.10`), zero skew.
-  - `inventory`: Linear inventory skew (`-0.008 * inv`).
-  - `inv_obi`: Combined inventory + OBI skew (`-0.008 * inv + 0.06 * obi`).
-- **Regimes:**
-  - `calm`: $\sigma = 0.05$, toxic arrival prob $= 0.15$, jump $= 0.08$, arrival $= 0.60$.
-  - `volatile`: $\sigma = 0.18$, toxic arrival prob $= 0.25$, jump $= 0.20$, arrival $= 0.75$.
-  - `toxic`: $\sigma = 0.10$, toxic arrival prob $= 0.55$, jump $= 0.25$, arrival $= 0.80$.
+Three policies share the same 0.10 half-spread:
+- `symmetric`: no skew at all.
+- `inventory`: skews quotes by `-0.008 * inv`.
+- `inv_obi`: skews quotes by `-0.008 * inv + 0.06 * obi`.
 
-## Results (50 Seeds)
+Regime parameters:
+- `calm`: sigma `0.05`, toxic prob `0.15`, jump `0.08`, arrival `0.60`
+- `volatile`: sigma `0.18`, toxic prob `0.25`, jump `0.20`, arrival `0.75`
+- `toxic`: sigma `0.10`, toxic prob `0.55`, jump `0.25`, arrival `0.80`
+
+## Results (50 seeds)
 
 ![Regime Comparison](results.png)
 
@@ -32,16 +31,14 @@ Adding an OBI-based quote skew ($\alpha \cdot \text{OBI}$) on top of inventory s
 | Toxic | `inventory` | -75.6 ± 449.9 | -0.17 | 530.1 | 0.0355 |
 | Toxic | `inv_obi` | -51.5 ± 450.6 | -0.09 | 522.4 | 0.0225 |
 
-### Key Findings
-- **Consistent Alpha Across Regimes:** `inv_obi` improves mean PnL, Sharpe, and MaxDD over both baselines in every regime.
-- **Largest Gain Under Toxic Flow:** In the toxic regime, `inv_obi` reduces mean loss by **32%** (`-76.1` → `-51.5`) and lowers per-fill adverse selection cost by **42%** (`0.0385` → `0.0225`).
-- **Inventory Skew Alone Is Not Enough:** Pure inventory skewing slightly trims drawdown but leaves adverse selection largely unchanged when order flow is informed.
+`inv_obi` did better than both baselines in all three regimes, mostly when toxic flow was high. In the toxic regime it cut average loss from `-76.1` to `-51.5` and dropped per-fill adverse selection cost from `0.0385` to `0.0225`. Plain inventory skewing barely moved PnL or adverse selection compared to symmetric quoting when orders were informed.
 
-## Limitations & Next Steps
-- **Fixed Half-Spread & Static Skew Weights:** Real market makers adapt both spread width and skew sensitivity dynamically based on realized volatility and fill rates.
-- **Simulated Order Flow:** OBI is modeled as a direct noisy signal of toxic direction; next steps include validating on real L2/L3 tick data (ITCH/LOBSTER) and integrating the policy into the C++17 `lob-bench-cpp` engine.
+The variance is huge in the volatile and toxic regimes (std around 450), so 50 seeds still leaves a lot of noise in the PnL numbers.
 
-## Reproduce
+## Limitations
+The spread and skew weights are hardcoded instead of adjusting to volatility or fill rate. OBI is also a synthetic signal in this script rather than real order book data, so the gain here is an upper bound.
+
+## Run
 ```bash
 pip install numpy matplotlib
 python sim.py
